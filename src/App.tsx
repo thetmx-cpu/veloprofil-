@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bike, FileUp, MountainSnow, Share2, Sparkles, UploadCloud, X } from 'lucide-react';
+import { Bike, Box, FileUp, MountainSnow, Share2, Sparkles, UploadCloud, X } from 'lucide-react';
 import { ClimbsSection } from './components/ClimbsSection';
 import { ElevationProfile } from './components/ElevationProfile';
 import { PoiSidebar } from './components/PoiSidebar';
 import { RouteMap } from './components/RouteMap';
 import { RouteInsights } from './components/RouteInsights';
 import { StatsStrip } from './components/StatsStrip';
+import { Route3D } from './components/Route3D';
 import { SAMPLE_ROUTES, SampleRouteMeta } from './data/sampleRoutes';
 import { ClimbSegment, ParsedRoute, PoiCategory, RangeSelection, RoutePoi } from './types/gpx';
 import { parseGpxXml, snapPointToRoute } from './utils/gpxParser';
@@ -39,6 +40,7 @@ export function App() {
   const [isDragging, setIsDragging] = useState(false);
   const [eleEnrichNotice, setEleEnrichNotice] = useState<string | null>(null);
   const [shareLabel, setShareLabel] = useState('Udostępnij');
+  const [activeView, setActiveView] = useState<'profile' | '3d'>('profile');
 
   const [activeCategories, setActiveCategories] = useState<Set<PoiCategory>>(
     () => new Set(ALL_CATEGORIES)
@@ -456,54 +458,86 @@ export function App() {
             <StatsStrip stats={route.stats} />
             <RouteInsights stats={route.stats} climbs={route.climbs} />
 
-            {/* Full-width Elevation Profile Cross-section */}
-            <ElevationProfile
-              points={route.points}
-              pois={allPois}
-              climbs={route.climbs}
-              activeCategories={activeCategories}
-              hoveredKm={hoveredKm}
-              onHoverKm={setHoveredKm}
-              selectedPoiId={selectedPoiId}
-              onSelectPoi={handleSelectPoi}
-              selectedRange={selectedRange}
-              onSelectRange={setSelectedRange}
-              routeName={route.stats.name}
-            />
+            <nav className="route-tabs" aria-label="Widoki trasy">
+              <button
+                type="button"
+                className={activeView === 'profile' ? 'active' : ''}
+                onClick={() => setActiveView('profile')}
+              >
+                <MountainSnow size={16} />
+                Profil i mapa
+              </button>
+              <button
+                type="button"
+                className={activeView === '3d' ? 'active' : ''}
+                onClick={() => setActiveView('3d')}
+              >
+                <Box size={16} />
+                Widok 3D
+              </button>
+            </nav>
 
-            {/* Two-column Map + POI Timeline */}
-            <div className="workspace-grid">
-              <RouteMap
+            {activeView === 'profile' ? (
+              <>
+                {/* Full-width Elevation Profile Cross-section */}
+                <ElevationProfile
+                  points={route.points}
+                  pois={allPois}
+                  climbs={route.climbs}
+                  activeCategories={activeCategories}
+                  hoveredKm={hoveredKm}
+                  onHoverKm={setHoveredKm}
+                  selectedPoiId={selectedPoiId}
+                  onSelectPoi={handleSelectPoi}
+                  selectedRange={selectedRange}
+                  onSelectRange={setSelectedRange}
+                  routeName={route.stats.name}
+                />
+
+                {/* Two-column Map + POI Timeline */}
+                <div className="workspace-grid">
+                  <RouteMap
+                    points={route.points}
+                    pois={allPois}
+                    activeCategories={activeCategories}
+                    hoveredKm={hoveredKm}
+                    onHoverKm={setHoveredKm}
+                    selectedPoiId={selectedPoiId}
+                    onSelectPoi={handleSelectPoi}
+                    selectedRange={selectedRange}
+                    onAddCustomPoi={handleAddCustomPoiRequest}
+                  />
+
+                  <PoiSidebar
+                    pois={allPois}
+                    activeCategories={activeCategories}
+                    onToggleCategory={handleToggleCategory}
+                    selectedPoiId={selectedPoiId}
+                    onSelectPoi={handleSelectPoi}
+                    onHoverPoi={setHoveredKm}
+                    onDeleteCustomPoi={handleDeleteCustomPoi}
+                    isLoadingOsm={isLoadingOsm}
+                    osmError={osmError}
+                    onRefreshOsm={() => runOsmDiscovery(route, true)}
+                  />
+                </div>
+
+                <ClimbsSection
+                  climbs={route.climbs}
+                  selectedRange={selectedRange}
+                  onSelectClimb={handleSelectClimb}
+                />
+              </>
+            ) : (
+              <Route3D
                 points={route.points}
                 pois={allPois}
                 activeCategories={activeCategories}
                 hoveredKm={hoveredKm}
                 onHoverKm={setHoveredKm}
-                selectedPoiId={selectedPoiId}
-                onSelectPoi={handleSelectPoi}
-                selectedRange={selectedRange}
-                onAddCustomPoi={handleAddCustomPoiRequest}
+                routeName={route.stats.name}
               />
-
-              <PoiSidebar
-                pois={allPois}
-                activeCategories={activeCategories}
-                onToggleCategory={handleToggleCategory}
-                selectedPoiId={selectedPoiId}
-                onSelectPoi={handleSelectPoi}
-                onHoverPoi={setHoveredKm}
-                onDeleteCustomPoi={handleDeleteCustomPoi}
-                isLoadingOsm={isLoadingOsm}
-                osmError={osmError}
-                onRefreshOsm={() => runOsmDiscovery(route, true)}
-              />
-            </div>
-
-            <ClimbsSection
-              climbs={route.climbs}
-              selectedRange={selectedRange}
-              onSelectClimb={handleSelectClimb}
-            />
+            )}
           </>
         )}
       </main>
