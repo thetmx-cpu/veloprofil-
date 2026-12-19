@@ -24,6 +24,8 @@ html,
 body {
   margin: 0;
   padding: 0;
+  max-width: 100vw;
+  overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -36,7 +38,7 @@ button {
 }
 
 .app-shell {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -65,11 +67,13 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .brand-mark {
   width: 42px;
   height: 42px;
+  flex-shrink: 0;
   border-radius: 12px;
   background: linear-gradient(135deg, #0f766e, #14b8a6);
   color: #ffffff;
@@ -95,6 +99,7 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .hidden-file-input {
@@ -104,6 +109,7 @@ button {
 .btn-primary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   background: var(--accent);
   color: #ffffff;
@@ -112,6 +118,7 @@ button {
   padding: 10px 16px;
   font-size: 0.875rem;
   font-weight: 600;
+  white-space: nowrap;
   transition: background 0.15s ease, transform 0.1s ease;
 }
 
@@ -128,68 +135,6 @@ button {
   color: var(--text-soft);
 }
 
-/* Sample Routes Strip */
-.samples-bar {
-  max-width: 1380px;
-  margin: 0 auto;
-  padding: 8px 24px 12px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  border-top: 1px solid #f1f5f9;
-}
-
-.samples-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-soft);
-}
-
-.samples-list {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.sample-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  color: var(--text-muted);
-  font-size: 0.78rem;
-  font-weight: 500;
-  transition: all 0.15s ease;
-}
-
-.sample-chip:hover {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.sample-chip.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.sample-region {
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  opacity: 0.75;
-}
-
 /* Main Content */
 .main-content {
   max-width: 1380px;
@@ -199,6 +144,38 @@ button {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+/* Empty State (przed wgraniem GPX) */
+.empty-state {
+  margin: 28px auto;
+  width: 100%;
+  max-width: 480px;
+  padding: 36px 24px;
+  text-align: center;
+  background: var(--surface);
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  color: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.empty-state h2 {
+  margin: 4px 0 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.empty-state p {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 
 .route-title-banner {
@@ -471,6 +448,7 @@ button {
   margin-top: 8px;
   width: 100%;
   user-select: none;
+  touch-action: pan-y;
 }
 
 .elevation-svg {
@@ -1039,6 +1017,7 @@ button {
   }
 }
 
+/* === TABLET === */
 @media (max-width: 1060px) {
   .stats-grid {
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -1057,20 +1036,194 @@ button {
   }
 }
 
+/* === TELEFON PIONOWO (portrait) === */
 @media (max-width: 640px) {
-  .topbar-inner,
-  .samples-bar,
-  .main-content {
-    padding-left: 14px;
-    padding-right: 14px;
+  .topbar-inner {
+    padding: 10px 12px;
+    gap: 10px;
+    flex-wrap: nowrap;
   }
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  .brand {
+    gap: 10px;
   }
+
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .brand h1 {
+    font-size: 1.05rem;
+  }
+
+  .brand p {
+    font-size: 0.72rem;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .btn-primary {
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    gap: 6px;
+  }
+
   .drop-hint {
     display: none;
   }
+
+  .main-content {
+    padding: 12px 10px 28px;
+    gap: 12px;
+  }
+
+  .route-name {
+    font-size: 1.15rem;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 10px 12px;
+  }
+
+  .stat-value {
+    font-size: 1.15rem;
+  }
+
+  .profile-card,
+  .climbs-card {
+    padding: 12px 12px 14px;
+  }
+
+  .map-header,
+  .poi-sidebar-header {
+    padding: 12px;
+  }
+
+  .poi-filters,
+  .poi-search-wrap,
+  .osm-status {
+    margin-left: 12px;
+    margin-right: 12px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
   .leaflet-container-box {
-    height: 360px;
+    height: 320px;
+  }
+
+  .poi-sidebar {
+    max-height: 380px;
+  }
+
+  .empty-state {
+    margin: 12px auto;
+    padding: 28px 16px;
+  }
+}
+
+/* === TELEFON POZIOMO (landscape) === */
+@media (orientation: landscape) and (max-height: 520px) {
+  .topbar-inner {
+    padding: 6px 14px;
+    gap: 12px;
+    flex-wrap: nowrap;
+  }
+
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+
+  .brand h1 {
+    font-size: 0.98rem;
+  }
+
+  .brand p,
+  .drop-hint {
+    display: none;
+  }
+
+  .btn-primary {
+    padding: 6px 12px;
+    font-size: 0.8rem;
+  }
+
+  .main-content {
+    padding: 10px 14px 20px;
+    gap: 10px;
+  }
+
+  .route-title-banner {
+    align-items: center;
+    gap: 8px;
+  }
+
+  .route-name {
+    font-size: 1.05rem;
+  }
+
+  .route-desc {
+    display: none;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 8px 10px;
+  }
+
+  .stat-label {
+    font-size: 0.66rem;
+  }
+
+  .stat-value {
+    margin-top: 3px;
+    font-size: 1rem;
+  }
+
+  .stat-sub {
+    display: none;
+  }
+
+  .profile-card,
+  .climbs-card {
+    padding: 10px 14px;
+  }
+
+  .profile-hint {
+    display: none;
+  }
+
+  .workspace-grid {
+    grid-template-columns: 1.25fr 1fr;
+    gap: 10px;
+  }
+
+  .leaflet-container-box {
+    height: 270px;
+  }
+
+  .poi-sidebar {
+    max-height: 332px;
+  }
+
+  .empty-state {
+    margin: 8px auto;
+    padding: 18px 20px;
   }
 }
