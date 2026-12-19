@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/climbssection.tsx","./src/components/elevationprofile.tsx","./src/components/poisidebar.tsx","./src/components/routemap.tsx","./src/components/statsstrip.tsx","./src/data/sampleroutes.ts","./src/types/gpx.ts","./src/utils/gpxparser.ts","./src/utils/poifetcher.ts","./src/utils/poistyles.ts"],"version":"5.9.3"}
