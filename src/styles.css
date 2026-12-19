@@ -211,6 +211,34 @@ button {
   color: var(--text-muted);
 }
 
+.route-badge-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.share-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 116px;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  padding: 7px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+
+.share-button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* Banners */
 .banner {
   display: flex;
@@ -288,6 +316,61 @@ button {
   margin-top: 4px;
   font-size: 0.76rem;
   color: var(--text-soft);
+}
+
+.route-insights {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.insight-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.insight-card.insight-accent {
+  border-color: #99f6e4;
+  background: linear-gradient(135deg, #f0fdfa, #ffffff);
+}
+
+.insight-icon {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.insight-card span,
+.insight-card strong {
+  display: block;
+  min-width: 0;
+}
+
+.insight-card span {
+  margin-bottom: 3px;
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+.insight-card strong {
+  font-size: 0.86rem;
+  line-height: 1.25;
+  color: var(--text);
 }
 
 /* Shared Card */
@@ -1022,6 +1105,9 @@ button {
   .stats-grid {
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   }
+  .route-insights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .workspace-grid {
     grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr);
   }
@@ -1089,6 +1175,20 @@ button {
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  .route-insights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .insight-card {
+    padding: 10px;
+  }
+
+  .insight-icon {
+    width: 30px;
+    height: 30px;
   }
 
   .stat-card {

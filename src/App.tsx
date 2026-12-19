@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bike, FileUp, MountainSnow, Sparkles, UploadCloud, X } from 'lucide-react';
+import { Bike, FileUp, MountainSnow, Share2, Sparkles, UploadCloud, X } from 'lucide-react';
 import { ClimbsSection } from './components/ClimbsSection';
 import { ElevationProfile } from './components/ElevationProfile';
 import { PoiSidebar } from './components/PoiSidebar';
 import { RouteMap } from './components/RouteMap';
+import { RouteInsights } from './components/RouteInsights';
 import { StatsStrip } from './components/StatsStrip';
 import { SAMPLE_ROUTES, SampleRouteMeta } from './data/sampleRoutes';
 import { ClimbSegment, ParsedRoute, PoiCategory, RangeSelection, RoutePoi } from './types/gpx';
@@ -37,6 +38,7 @@ export function App() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [eleEnrichNotice, setEleEnrichNotice] = useState<string | null>(null);
+  const [shareLabel, setShareLabel] = useState('Udostępnij');
 
   const [activeCategories, setActiveCategories] = useState<Set<PoiCategory>>(
     () => new Set(ALL_CATEGORIES)
@@ -253,6 +255,31 @@ export function App() {
     loadGpxString(sample.gpxXml, sample.title, sample.id);
   };
 
+  const handleShareRoute = async () => {
+    if (!route) return;
+    const text = [
+      route.stats.name,
+      `${route.stats.totalDistanceKm.toFixed(1)} km`,
+      `+${route.stats.totalAscentM} m przewyższenia`,
+      `~${route.stats.estimatedTimeHours.toFixed(1)} h`,
+      window.location.href,
+    ].join(' • ');
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: route.stats.name, text });
+        setShareLabel('Udostępniono');
+      } else {
+        await navigator.clipboard.writeText(text);
+        setShareLabel('Skopiowano');
+      }
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') setShareLabel('Nie udało się');
+    }
+
+    window.setTimeout(() => setShareLabel('Udostępnij'), 1800);
+  };
+
   return (
     <div
       className={`app-shell ${isDragging ? 'dragging-global' : ''}`}
@@ -419,10 +446,15 @@ export function App() {
                 <span className="meta-badge">
                   {allPois.length} ciekawych miejsc na trasie
                 </span>
+                <button type="button" className="share-button" onClick={handleShareRoute}>
+                  <Share2 size={15} />
+                  {shareLabel}
+                </button>
               </div>
             </div>
 
             <StatsStrip stats={route.stats} />
+            <RouteInsights stats={route.stats} climbs={route.climbs} />
 
             {/* Full-width Elevation Profile Cross-section */}
             <ElevationProfile
