@@ -1,8 +1,69 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Mountain, RotateCcw, ZoomIn } from 'lucide-react';
+import { Activity, Download, Mountain, RotateCcw, X, ZoomIn } from 'lucide-react';
 import { ClimbSegment, PoiCategory, RangeSelection, RoutePoi, TrackPoint } from '../types/gpx';
 import { interpolatePointAtKm } from '../utils/gpxParser';
-import { getGradeColor, getGradeLabel, POI_CATEGORIES } from '../utils/poiStyles';
+import {
+  formatClockTime,
+  formatDurationSeconds,
+  getGradeColor,
+  getGradeLabel,
+  POI_CATEGORIES,
+} from '../utils/poiStyles';
+import { computeRangeAnalytics } from '../utils/telemetryAnalytics';
+
+type OverlayMetric = 'none' | 'speed' | 'hr' | 'power' | 'cad' | 'temp';
+
+interface OverlayMeta {
+  key: Exclude<OverlayMetric, 'none'>;
+  label: string;
+  unit: string;
+  color: string;
+  getValue: (p: TrackPoint) => number | undefined;
+  formatTick: (v: number) => string;
+}
+
+const OVERLAY_METRICS: OverlayMeta[] = [
+  {
+    key: 'speed',
+    label: 'Prędkość',
+    unit: 'km/h',
+    color: '#0284c7',
+    getValue: (p) => p.speedKmh,
+    formatTick: (v) => `${Math.round(v)}`,
+  },
+  {
+    key: 'hr',
+    label: 'Tętno',
+    unit: 'bpm',
+    color: '#e11d48',
+    getValue: (p) => p.hr,
+    formatTick: (v) => `${Math.round(v)}`,
+  },
+  {
+    key: 'power',
+    label: 'Moc',
+    unit: 'W',
+    color: '#7c3aed',
+    getValue: (p) => p.power,
+    formatTick: (v) => `${Math.round(v)}`,
+  },
+  {
+    key: 'cad',
+    label: 'Kadencja',
+    unit: 'rpm',
+    color: '#0d9488',
+    getValue: (p) => p.cad,
+    formatTick: (v) => `${Math.round(v)}`,
+  },
+  {
+    key: 'temp',
+    label: 'Temp.',
+    unit: '°C',
+    color: '#ea580c',
+    getValue: (p) => p.temp,
+    formatTick: (v) => `${v.toFixed(0)}°`,
+  },
+];
 
 interface ElevationProfileProps {
   points: TrackPoint[];
@@ -45,8 +106,24 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
   const svgRef = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(960);
   const [colorBySlope, setColorBySlope] = useState(true);
+  const [overlayMetric, setOverlayMetric] = useState<OverlayMetric>('none');
   const [dragStartKm, setDragStartKm] = useState<number | null>(null);
   const [dragCurrentKm, setDragCurrentKm] = useState<number | null>(null);
+
+  const availableOverlays = useMemo(() => {
+    return OVERLAY_METRICS.filter((meta) => points.some((p) => meta.getValue(p) !== undefined));
+  }, [points]);
+
+  useEffect(() => {
+    if (overlayMetric !== 'none' && !availableOverlays.some((m) => m.key === overlayMetric)) {
+      setOverlayMetric('none');
+    }
+  }, [availableOverlays, overlayMetric]);
+
+  const activeOverlayMeta = useMemo(
+    () => availableOverlays.find((m) => m.key === overlayMetric) ?? null,
+    [availableOverlays, overlayMetric]
+  );
 
   useEffect(() => {
     const el = containerRef.current;
@@ -62,9 +139,9 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  const height = 370;
+  const height = 380;
   const padLeft = 54;
-  const padRight = 24;
+  const padRight = activeOverlayMeta ? 54 : 24;
   const padTop = 94; // Generous headroom for staggered POI labels
   const padBottom = 38;
   const plotW = Math.max(100, width - padLeft - padRight);
@@ -171,6 +248,65 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
     );
   }, [renderPoints, minEle, maxEle, plotW, domainStartKm, domainSpanKm]);
 
+  // Secondary Telemetry Overlay scale & path
+  const overlayStats = useMemo(() => {
+    if (!activeOverlayMeta) return null;
+    const src = visiblePoints.length > 1 ? visiblePoints : points;
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    let sum = 0;
+    let count = 0;
+    for (const p of src) {
+      const v = activeOverlayMeta.getValue(p);
+      if (v === undefined) continue;
+      if (v < minVal) minVal = v;
+      if (v > maxVal) maxVal = v;
+      sum += v;
+      count++;
+    }
+    if (count === 0 || !Number.isFinite(minVal) || !Number.isFinite(maxVal)) return null;
+
+    const rawSpan = Math.max(5, maxVal - minVal);
+    const padMin =
+      activeOverlayMeta.key === 'temp'
+        ? Math.floor(minVal - rawSpan * 0.15)
+        : Math.max(0, Math.floor(minVal - rawSpan * 0.12));
+    const padMax = Math.ceil(maxVal + rawSpan * 0.15);
+    const span = Math.max(4, padMax - padMin);
+
+    const ticks: number[] = [];
+    const tickCount = 4;
+    for (let i = 0; i <= tickCount; i++) {
+      ticks.push(padMin + (span * i) / tickCount);
+    }
+
+    const yOverlay = (v: number) => padTop + plotH - ((v - padMin) / span) * plotH;
+
+    // Build segmented SVG path so gaps in sensor data don't draw misleading bridges
+    const segments: string[] = [];
+    let currentSegment: string[] = [];
+    for (const p of renderPoints) {
+      const v = activeOverlayMeta.getValue(p);
+      if (v === undefined) {
+        if (currentSegment.length >= 2) segments.push('M ' + currentSegment.join(' L '));
+        currentSegment = [];
+      } else {
+        currentSegment.push(`${xScale(p.distKm).toFixed(1)},${yOverlay(v).toFixed(1)}`);
+      }
+    }
+    if (currentSegment.length >= 2) segments.push('M ' + currentSegment.join(' L '));
+
+    return {
+      minVal: padMin,
+      maxVal: padMax,
+      avgVal: Math.round((sum / count) * 10) / 10,
+      peakVal: Math.round(maxVal * 10) / 10,
+      ticks,
+      pathD: segments.join(' '),
+      yScaleVal: yOverlay,
+    };
+  }, [activeOverlayMeta, visiblePoints, points, renderPoints, plotW, plotH, domainStartKm, domainSpanKm]);
+
   // Smart staggered label placement for POIs along the elevation curve
   const { placedLabels, dotOnlyPois } = useMemo(() => {
     const filtered = pois
@@ -248,29 +384,7 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
 
   const selectionStats = useMemo(() => {
     if (!activeSelection) return null;
-    const pStart = interpolatePointAtKm(points, activeSelection.startKm);
-    const pEnd = interpolatePointAtKm(points, activeSelection.endKm);
-    if (!pStart || !pEnd) return null;
-    const dist = Math.max(0.01, activeSelection.endKm - activeSelection.startKm);
-    let gain = 0;
-    let loss = 0;
-    const segPts = points.filter(
-      (p) => p.distKm >= activeSelection.startKm && p.distKm <= activeSelection.endKm
-    );
-    for (let i = 1; i < segPts.length; i++) {
-      const d = segPts[i].ele - segPts[i - 1].ele;
-      if (d > 0) gain += d;
-      else loss += Math.abs(d);
-    }
-    const netEle = Math.round(pEnd.ele - pStart.ele);
-    const avgGrade = Math.round(((netEle / (dist * 1000)) * 100) * 10) / 10;
-    return {
-      lengthKm: Math.round(dist * 100) / 100,
-      netEle,
-      gain: Math.round(gain),
-      loss: Math.round(loss),
-      avgGrade,
-    };
+    return computeRangeAnalytics(points, activeSelection.startKm, activeSelection.endKm);
   }, [activeSelection, points]);
 
   const clientXToKm = (clientX: number): number => {
@@ -368,6 +482,38 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
         </div>
 
         <div className="profile-actions">
+          {availableOverlays.length > 0 && (
+            <div className="segmented-pills" role="group" aria-label="Nakładka telemetrii">
+              <span className="overlay-pills-label">
+                <Activity size={13} />
+              </span>
+              <button
+                type="button"
+                className={overlayMetric === 'none' ? 'active' : ''}
+                onClick={() => setOverlayMetric('none')}
+                title="Ukryj drugą linię telemetrii"
+              >
+                Brak
+              </button>
+              {availableOverlays.map((meta) => (
+                <button
+                  key={meta.key}
+                  type="button"
+                  className={overlayMetric === meta.key ? 'active' : ''}
+                  style={
+                    overlayMetric === meta.key
+                      ? { color: meta.color, borderColor: meta.color }
+                      : undefined
+                  }
+                  onClick={() => setOverlayMetric((cur) => (cur === meta.key ? 'none' : meta.key))}
+                  title={`Nałóż wykres: ${meta.label} (${meta.unit})`}
+                >
+                  {meta.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <button
             type="button"
             className={`chip-btn ${colorBySlope ? 'active' : ''}`}
@@ -445,17 +591,111 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
           </div>
         )}
 
-        {selectionStats && activeSelection && (
-          <div className="selection-pill">
-            <strong>
-              Odcinek {activeSelection.startKm.toFixed(1)} – {activeSelection.endKm.toFixed(1)} km:
-            </strong>
-            <span>{selectionStats.lengthKm} km</span>
-            <span>+{selectionStats.gain} m / -{selectionStats.loss} m</span>
-            <span>śr. {selectionStats.avgGrade > 0 ? `+${selectionStats.avgGrade}` : selectionStats.avgGrade}%</span>
+        {activeOverlayMeta && overlayStats && (
+          <div className="overlay-legend-pill" style={{ borderColor: `${activeOverlayMeta.color}55`, color: activeOverlayMeta.color }}>
+            <i style={{ background: activeOverlayMeta.color }} />
+            <span>
+              {activeOverlayMeta.label}: śr. {overlayStats.avgVal} {activeOverlayMeta.unit} • maks. {overlayStats.peakVal} {activeOverlayMeta.unit}
+            </span>
           </div>
         )}
       </div>
+
+      {selectionStats && activeSelection && (
+        <div className="range-summary-card" role="region" aria-label="Podsumowanie zaznaczonego odcinka">
+          <div className="range-summary-head">
+            <div className="range-summary-title">
+              <strong>
+                Odcinek {activeSelection.startKm.toFixed(1)} – {activeSelection.endKm.toFixed(1)} km
+              </strong>
+              <span>({selectionStats.lengthKm.toFixed(2)} km)</span>
+            </div>
+            <div className="range-summary-actions">
+              {!zoomRange && dragStartKm === null && (
+                <button
+                  type="button"
+                  className="chip-btn primary-soft"
+                  onClick={() => setZoomRange(activeSelection)}
+                >
+                  <ZoomIn size={13} />
+                  Przybliż
+                </button>
+              )}
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  setZoomRange(null);
+                  onSelectRange(null);
+                }}
+                title="Wyczyść zaznaczenie"
+                aria-label="Wyczyść zaznaczenie"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="range-summary-grid">
+            <div>
+              <span>Przewyższenie</span>
+              <strong>+{selectionStats.gainM} m / -{selectionStats.lossM} m</strong>
+            </div>
+            <div>
+              <span>Nachylenie</span>
+              <strong>
+                śr. {selectionStats.avgGradePct > 0 ? `+${selectionStats.avgGradePct}` : selectionStats.avgGradePct}% • maks. {selectionStats.maxGradePct}%
+              </strong>
+            </div>
+            <div>
+              <span>Wysokość</span>
+              <strong>{selectionStats.minEleM}–{selectionStats.maxEleM} m n.p.m.</strong>
+            </div>
+            {selectionStats.durationSec !== undefined && (
+              <div>
+                <span>Czas przejazdu</span>
+                <strong>{formatDurationSeconds(selectionStats.durationSec)}</strong>
+              </div>
+            )}
+            {selectionStats.avgSpeedKmh !== undefined && (
+              <div>
+                <span>Śr. prędkość</span>
+                <strong>{(selectionStats.avgMovingSpeedKmh ?? selectionStats.avgSpeedKmh).toFixed(1)} km/h</strong>
+              </div>
+            )}
+            {selectionStats.vamMh !== undefined && (
+              <div>
+                <span>VAM (wznoszenie)</span>
+                <strong>{selectionStats.vamMh} m/h</strong>
+              </div>
+            )}
+            {selectionStats.avgHr !== undefined && (
+              <div>
+                <span>Tętno (śr. / maks.)</span>
+                <strong>{selectionStats.avgHr} / {selectionStats.maxHr ?? selectionStats.avgHr} bpm</strong>
+              </div>
+            )}
+            {selectionStats.avgPower !== undefined && (
+              <div>
+                <span>Moc (śr. / maks.)</span>
+                <strong>{selectionStats.avgPower} / {selectionStats.maxPower ?? selectionStats.avgPower} W</strong>
+              </div>
+            )}
+            {selectionStats.avgCad !== undefined && (
+              <div>
+                <span>Śr. kadencja</span>
+                <strong>{selectionStats.avgCad} rpm</strong>
+              </div>
+            )}
+            {selectionStats.avgTemp !== undefined && (
+              <div>
+                <span>Śr. temperatura</span>
+                <strong>{selectionStats.avgTemp} °C</strong>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="profile-canvas-wrap" ref={containerRef}>
         <svg
@@ -619,6 +859,65 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
             strokeWidth={1.2}
           />
 
+          {/* Secondary Telemetry Overlay Curve & Right Axis */}
+          {activeOverlayMeta && overlayStats && overlayStats.pathD && (
+            <g pointerEvents="none">
+              <path
+                d={overlayStats.pathD}
+                fill="none"
+                stroke={activeOverlayMeta.color}
+                strokeWidth={2}
+                strokeOpacity={0.88}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+              <line
+                x1={padLeft + plotW}
+                y1={padTop}
+                x2={padLeft + plotW}
+                y2={padTop + plotH}
+                stroke={activeOverlayMeta.color}
+                strokeOpacity={0.4}
+                strokeWidth={1}
+              />
+              <text
+                x={padLeft + plotW + 8}
+                y={padTop - 8}
+                fontSize={10}
+                fontWeight={700}
+                fontFamily="JetBrains Mono, monospace"
+                fill={activeOverlayMeta.color}
+              >
+                {activeOverlayMeta.unit}
+              </text>
+              {overlayStats.ticks.map((tick, idx) => {
+                const y = overlayStats.yScaleVal(tick);
+                return (
+                  <g key={`ov-${idx}`}>
+                    <line
+                      x1={padLeft + plotW}
+                      y1={y}
+                      x2={padLeft + plotW + 4}
+                      y2={y}
+                      stroke={activeOverlayMeta.color}
+                      strokeOpacity={0.65}
+                      strokeWidth={1}
+                    />
+                    <text
+                      x={padLeft + plotW + 8}
+                      y={y + 3.5}
+                      fontSize={10.5}
+                      fontFamily="JetBrains Mono, monospace"
+                      fill={activeOverlayMeta.color}
+                    >
+                      {activeOverlayMeta.formatTick(tick)}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
           {/* Secondary POI dots on curve (when label collided) */}
           {dotOnlyPois.map(({ poi, x, yCurve }) => {
             const cat = POI_CATEGORIES[poi.category];
@@ -732,6 +1031,22 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
                   stroke="#ffffff"
                   strokeWidth={2.5}
                 />
+                {activeOverlayMeta &&
+                  overlayStats &&
+                  (() => {
+                    const ovVal = activeOverlayMeta.getValue(hoveredPoint);
+                    if (ovVal === undefined) return null;
+                    return (
+                      <circle
+                        cx={xScale(hoveredPoint.distKm)}
+                        cy={overlayStats.yScaleVal(ovVal)}
+                        r={4.5}
+                        fill={activeOverlayMeta.color}
+                        stroke="#ffffff"
+                        strokeWidth={2}
+                      />
+                    );
+                  })()}
               </g>
             )}
         </svg>
@@ -758,8 +1073,30 @@ export const ElevationProfile: React.FC<ElevationProfileProps> = ({
                 {hoveredPoint.gradePct > 0 ? `+${hoveredPoint.gradePct}` : hoveredPoint.gradePct}%{' '}
                 <small>({getGradeLabel(hoveredPoint.gradePct)})</small>
               </div>
+              {(hoveredPoint.speedKmh !== undefined ||
+                hoveredPoint.hr !== undefined ||
+                hoveredPoint.power !== undefined ||
+                hoveredPoint.cad !== undefined ||
+                hoveredPoint.temp !== undefined) && (
+                <div className="hud-telemetry">
+                  {hoveredPoint.speedKmh !== undefined && (
+                    <span>{hoveredPoint.speedKmh.toFixed(1)} km/h</span>
+                  )}
+                  {hoveredPoint.hr !== undefined && <span>{hoveredPoint.hr} bpm</span>}
+                  {hoveredPoint.power !== undefined && <span>{hoveredPoint.power} W</span>}
+                  {hoveredPoint.cad !== undefined && <span>{hoveredPoint.cad} rpm</span>}
+                  {hoveredPoint.temp !== undefined && <span>{hoveredPoint.temp.toFixed(1)} °C</span>}
+                </div>
+              )}
               <div className="hud-rem">
-                Do mety: {(totalKm - hoveredPoint.distKm).toFixed(1)} km
+                {hoveredPoint.elapsedSec !== undefined ? (
+                  <>
+                    Czas: {formatDurationSeconds(hoveredPoint.elapsedSec)}
+                    {formatClockTime(hoveredPoint.timeMs) ? ` (${formatClockTime(hoveredPoint.timeMs)})` : ''}
+                  </>
+                ) : (
+                  <>Do mety: {(totalKm - hoveredPoint.distKm).toFixed(1)} km</>
+                )}
               </div>
             </div>
           )}

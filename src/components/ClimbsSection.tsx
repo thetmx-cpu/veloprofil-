@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Flag } from 'lucide-react';
-import { ClimbSegment, RangeSelection } from '../types/gpx';
+import { ClimbSegment, RangeSelection, TrackPoint } from '../types/gpx';
+import { formatDurationSeconds } from '../utils/poiStyles';
+import { ClimbWithMetrics, computeClimbMetrics } from '../utils/telemetryAnalytics';
 
 interface ClimbsSectionProps {
   climbs: ClimbSegment[];
+  points?: TrackPoint[];
   selectedRange: RangeSelection | null;
   onSelectClimb: (climb: ClimbSegment) => void;
 }
@@ -19,23 +22,29 @@ const CAT_COLORS: Record<ClimbSegment['category'], { bg: string; fg: string; lab
 
 export const ClimbsSection: React.FC<ClimbsSectionProps> = ({
   climbs,
+  points,
   selectedRange,
   onSelectClimb,
 }) => {
-  if (climbs.length === 0) return null;
+  const enrichedClimbs = useMemo<ClimbWithMetrics[]>(
+    () => (points && points.length > 1 ? computeClimbMetrics(points, climbs) : climbs),
+    [points, climbs]
+  );
+
+  if (enrichedClimbs.length === 0) return null;
 
   return (
     <section className="card climbs-card">
       <div className="climbs-header">
         <div className="climbs-title-row">
           <Flag size={17} className="accent-icon" />
-          <h2>Wykryte podjazdy na trasie ({climbs.length})</h2>
+          <h2>Wykryte podjazdy na trasie ({enrichedClimbs.length})</h2>
         </div>
         <span className="climbs-hint">Kliknij podjazd, aby podświetlić go na wykresie i mapie</span>
       </div>
 
       <div className="climbs-grid">
-        {climbs.map((climb) => {
+        {enrichedClimbs.map((climb) => {
           const badge = CAT_COLORS[climb.category];
           const isSelected =
             selectedRange &&
@@ -76,6 +85,15 @@ export const ClimbsSection: React.FC<ClimbsSectionProps> = ({
               <div className="climb-sub">
                 {climb.startEle} m → {climb.endEle} m n.p.m. • maks. {climb.maxGradePct}%
               </div>
+
+              {(climb.vamMh || climb.durationSec || climb.avgPower || climb.avgHr) && (
+                <div className="climb-telemetry-row">
+                  {climb.vamMh && <span className="climb-vam">VAM {climb.vamMh} m/h</span>}
+                  {climb.durationSec && <span>{formatDurationSeconds(climb.durationSec)}</span>}
+                  {climb.avgPower && <span>{climb.avgPower} W</span>}
+                  {climb.avgHr && <span>{climb.avgHr} bpm</span>}
+                </div>
+              )}
             </button>
           );
         })}

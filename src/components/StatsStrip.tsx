@@ -1,13 +1,16 @@
 import React from 'react';
 import { ArrowDownRight, ArrowUpRight, Clock, Compass, Mountain, TrendingUp } from 'lucide-react';
-import { RouteStats } from '../types/gpx';
-import { formatDurationHours } from '../utils/poiStyles';
+import { GpxTelemetrySummary, RouteStats } from '../types/gpx';
+import { formatDurationHours, formatDurationSeconds } from '../utils/poiStyles';
 
 interface StatsStripProps {
   stats: RouteStats;
+  telemetry?: GpxTelemetrySummary;
 }
 
-export const StatsStrip: React.FC<StatsStripProps> = ({ stats }) => {
+export const StatsStrip: React.FC<StatsStripProps> = ({ stats, telemetry }) => {
+  const hasRealTime = Boolean(telemetry?.hasTimestamps && telemetry.totalDurationSec);
+
   return (
     <section className="stats-grid" aria-label="Podsumowanie trasy">
       <div className="stat-card">
@@ -59,10 +62,20 @@ export const StatsStrip: React.FC<StatsStripProps> = ({ stats }) => {
       <div className="stat-card">
         <div className="stat-label">
           <Clock size={15} />
-          Szacowany czas
+          {hasRealTime ? 'Czas z GPX' : 'Szacowany czas'}
         </div>
-        <div className="stat-value">~{formatDurationHours(stats.estimatedTimeHours)}</div>
-        <div className="stat-sub">Tempo rekreacyjno-szosowe</div>
+        <div className="stat-value">
+          {hasRealTime && telemetry?.movingDurationSec
+            ? formatDurationSeconds(telemetry.movingDurationSec)
+            : `~${formatDurationHours(stats.estimatedTimeHours)}`}
+        </div>
+        <div className="stat-sub">
+          {hasRealTime && telemetry?.avgMovingSpeedKmh
+            ? `Śr. ${telemetry.avgMovingSpeedKmh.toFixed(1)} km/h${
+                telemetry.maxSpeedKmh ? ` • maks. ${telemetry.maxSpeedKmh.toFixed(1)} km/h` : ''
+              }`
+            : 'Tempo rekreacyjno-szosowe'}
+        </div>
       </div>
     </section>
   );

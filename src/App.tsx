@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bike, Box, FileUp, MountainSnow, Share2, Sparkles, UploadCloud, X } from 'lucide-react';
 import { ClimbsSection } from './components/ClimbsSection';
 import { ElevationProfile } from './components/ElevationProfile';
+import { GpxDetailsPanel } from './components/GpxDetailsPanel';
 import { PoiSidebar } from './components/PoiSidebar';
 import { RouteMap } from './components/RouteMap';
 import { RouteInsights } from './components/RouteInsights';
@@ -455,8 +456,8 @@ export function App() {
               </div>
             </div>
 
-            <StatsStrip stats={route.stats} />
-            <RouteInsights stats={route.stats} climbs={route.climbs} />
+            <StatsStrip stats={route.stats} telemetry={route.telemetry} />
+            <RouteInsights stats={route.stats} climbs={route.climbs} telemetry={route.telemetry} />
 
             <nav className="route-tabs" aria-label="Widoki trasy">
               <button
@@ -473,7 +474,7 @@ export function App() {
                 onClick={() => setActiveView('3d')}
               >
                 <Box size={16} />
-                Widok 3D
+                Przelot 3D (Relive)
               </button>
             </nav>
 
@@ -524,6 +525,7 @@ export function App() {
 
                 <ClimbsSection
                   climbs={route.climbs}
+                  points={route.points}
                   selectedRange={selectedRange}
                   onSelectClimb={handleSelectClimb}
                 />
@@ -535,9 +537,26 @@ export function App() {
                 activeCategories={activeCategories}
                 hoveredKm={hoveredKm}
                 onHoverKm={setHoveredKm}
+                onSelectPoi={handleSelectPoi}
                 routeName={route.stats.name}
+                telemetry={route.telemetry}
               />
             )}
+
+            <GpxDetailsPanel
+              metadata={route.metadata}
+              telemetry={route.telemetry}
+              segments={route.segments}
+              gpxWaypoints={route.gpxWaypoints}
+              points={route.points}
+              climbs={route.climbs}
+              pois={allPois}
+              onSelectPoi={handleSelectPoi}
+              onSelectRange={(range) => {
+                setSelectedRange(range);
+                if (range) setActiveView('profile');
+              }}
+            />
           </>
         )}
       </main>

@@ -84,3 +84,37 @@ export function formatDurationHours(hours: number): string {
   if (h === 0) return `${m} min`;
   return `${h}h ${m.toString().padStart(2, '0')}m`;
 }
+
+export function formatDurationSeconds(totalSec: number): string {
+  const sec = Math.max(0, Math.round(totalSec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) {
+    return `${h}h ${m.toString().padStart(2, '0')}m ${s.toString().padStart(2, '0')}s`;
+  }
+  if (m > 0) {
+    return `${m}m ${s.toString().padStart(2, '0')}s`;
+  }
+  return `${s}s`;
+}
+
+export function formatClockTime(isoOrMs?: string | number): string | null {
+  if (isoOrMs === undefined) return null;
+  const d = new Date(isoOrMs);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+export function formatDateTimePl(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('pl-PL', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
